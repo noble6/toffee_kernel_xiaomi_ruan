@@ -6,7 +6,15 @@
 # Only the shipping module is built, and this objs list is the whole of it: the probe/test
 # modules that were used while working the hooks out are not in this tree any more.
 
+ifneq ($(KBUILD_EXTMOD),)
 obj-m += susfs_guard_lkm.o
+else
+# CONFIG_KSU_SUSFS: built in, under the same name so /sys/module/susfs_guard_lkm still exists
+obj-y += susfs_guard_lkm.o
+# The module has its own copies of these KernelSU helpers; keep them apart
+# from KernelSU's own when both are linked into the kernel.
+ccflags-y += -Dfind_kernel_symbol_exact=susfs_find_kernel_symbol_exact -Dksu_init_symbol_resolver=susfs_ksu_init_symbol_resolver -Dksu_lsm_hook=susfs_ksu_lsm_hook -Dksu_lsm_hook_exit=susfs_ksu_lsm_hook_exit -Dksu_lsm_hook_init=susfs_ksu_lsm_hook_init -Dksu_lsm_unhook=susfs_ksu_lsm_unhook -Dksu_patch_text=susfs_ksu_patch_text -Dksu_register_lsm_hook=susfs_ksu_register_lsm_hook -Dksu_resolve_symbol_for_functable_hook=susfs_ksu_resolve_symbol_for_functable_hook -Dksu_unregister_lsm_hook=susfs_ksu_unregister_lsm_hook -Dphys_from_virt=susfs_phys_from_virt -Dscan_call_to=susfs_scan_call_to
+endif
 
 susfs_guard_lkm-objs := susfs_main.o patch_memory.o symbol_resolver.o lsm_hook.o \
               susfs_uname.o susfs_kstat.o sus_map.o sus_path.o sus_mount.o \

@@ -309,7 +309,13 @@ static bool sc_registered;
  * abi_layout_check/ harness is not wired into any build step - hence the trip wire here.
  * Values are aarch64 LP64, the only ABI shipped clients use, and match upstream's structs
  * (kernel_patches/include/linux/susfs.h). */
-static void __init susfs_abi_layout_check(void)
+#ifdef MODULE
+#define SUSFS_INIT_FN __init
+#else
+#define SUSFS_INIT_FN
+#endif
+
+static void SUSFS_INIT_FN susfs_abi_layout_check(void)
 {
 	BUILD_BUG_ON(sizeof(struct st_susfs_sus_path) != 260);
 	BUILD_BUG_ON(offsetof(struct st_susfs_sus_path, err) != 256);

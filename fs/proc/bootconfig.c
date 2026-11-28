@@ -10,7 +10,12 @@
 #include <linux/bootconfig.h>
 #include <linux/slab.h>
 
+#ifdef CONFIG_KSU_SUSFS
+/* The built-in SUSFS guard spoofs /proc/bootconfig through this */
+char *saved_boot_config;
+#else
 static char *saved_boot_config;
+#endif
 
 static int boot_config_proc_show(struct seq_file *m, void *v)
 {

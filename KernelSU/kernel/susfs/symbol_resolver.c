@@ -483,7 +483,13 @@ int __nocfi ksu_symbol_name_of(unsigned long addr, char *buf, char **module_out)
     return (int)strlen(buf);
 }
 
-void __init ksu_init_symbol_resolver(void)
+#ifdef MODULE
+#define SUSFS_INIT_FN __init
+#else
+#define SUSFS_INIT_FN
+#endif
+
+void SUSFS_INIT_FN ksu_init_symbol_resolver(void)
 {
     int match_ok = 0;
 

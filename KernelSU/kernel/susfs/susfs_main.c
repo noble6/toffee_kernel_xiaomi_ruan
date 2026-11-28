@@ -145,7 +145,14 @@ static void susfs_layers_down(int upto)
     }
 }
 
-static int __init susfs_init(void)
+/* Built in, this runs at post-fs-data, long after init memory is freed */
+#ifdef MODULE
+#define SUSFS_INIT __init
+#else
+#define SUSFS_INIT
+#endif
+
+static int SUSFS_INIT susfs_init(void)
 {
     int i;
 
@@ -223,7 +230,24 @@ static void __exit susfs_exit(void)
     SUSFS_LOGI("susfs_guard_lkm: exit\n");
 }
 
+#ifdef MODULE
 module_init(susfs_init);
+#else
+/*
+ * Built in: started from KernelSU's post-fs-data event instead of an
+ * initcall, so /proc and the rest of userspace's mounts exist, as they do
+ * when the module is loaded.
+ */
+void susfs_builtin_init(void)
+{
+    static bool done;
+
+    if (done)
+        return;
+    done = true;
+    susfs_init();
+}
+#endif
 module_exit(susfs_exit);
 MODULE_LICENSE("GPL");
 

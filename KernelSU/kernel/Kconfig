@@ -11,6 +11,16 @@ config KSU
 	  To compile as a module, choose M here: the
 	  module will be called kernelsu.
 
+config KSU_SUSFS
+	bool "Build the SUSFS guard into the kernel"
+	depends on KSU
+	default n
+	help
+	  Build KernelSU-Next's SUSFS guard (root hiding) into the kernel
+	  instead of loading it as a module. Kernels that ignore module
+	  loads, like a monolithic kernel on a ROM with older vendor
+	  modules, need this.
+
 config KSU_DEBUG
 	bool "KernelSU debug mode"
 	depends on KSU
