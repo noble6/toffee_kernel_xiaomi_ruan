@@ -21,6 +21,23 @@ IS_SLOT_DEVICE=1;
 RAMDISK_COMPRESSION=auto;
 PATCH_VBMETA_FLAG=auto;
 
+# ruan passes the slot through bootconfig, not /proc/cmdline, so give
+# AnyKernel3's slot detection more places to look when getprop has nothing
+getprop() {
+  local v;
+  v=$(/system/bin/getprop "$@" 2>/dev/null);
+  if [ -z "$v" ] && [ "$1" = "ro.boot.slot_suffix" ]; then
+    v=$(sed -n 's/^androidboot.slot_suffix = "\(.*\)"$/\1/p' /proc/bootconfig 2>/dev/null);
+    if [ -z "$v" ]; then
+      case $(/system/bin/bootctl get-current-slot 2>/dev/null) in
+        0) v=_a;;
+        1) v=_b;;
+      esac;
+    fi;
+  fi;
+  echo "$v";
+}
+
 . tools/ak3-core.sh;
 
 split_boot;
