@@ -10,8 +10,8 @@ Toffee is this Linux 6.6 kernel for the Redmi Pad Pro 5G / POCO Pad 5G
 ## Requirements
 
 A custom ROM (Android 16 or 17) with the stock 5.10 vendor of ruan, for
-example crDroid or AxionOS. Toffee is monolithic: every driver is built
-in, and the ROM's 5.10 modules are skipped.
+example crDroid or AxionOS. Toffee doesn't use the ROM's 5.10 modules;
+it skips them.
 
 ## Installing
 

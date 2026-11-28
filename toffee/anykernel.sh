@@ -27,7 +27,7 @@ split_boot;
 flash_boot;
 
 # vendor_boot: Toffee's dtb, and the switch that makes the kernel skip the
-# ROM's 5.10 modules (every driver is built in)
+# ROM's 5.10 modules, which it doesn't use
 BLOCK=vendor_boot;
 IS_SLOT_DEVICE=1;
 RAMDISK_COMPRESSION=auto;
