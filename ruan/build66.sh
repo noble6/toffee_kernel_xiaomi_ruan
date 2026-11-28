@@ -6,13 +6,13 @@
 # dtbs; the results are arch/arm64/boot/Image and
 # arch/arm64/boot/dts/ruan/ruan.dtb in $O.
 #
-# The kernel is monolithic: ruan-mono_defconfig builds every driver
-# in, so nothing depends on the ROM's 5.10 vendor modules.
+# ruan_defconfig builds the drivers ruan needs into the kernel, so it
+# doesn't depend on the ROM's 5.10 vendor modules.
 set -e
 K=$(cd "$(dirname "$0")/.." && pwd)
 CLANG=${CLANG:-$K/../clang-r563880c}
 O=${O:-$K/../out-66}
 export PATH=$CLANG/bin:$PATH
 M="make -C $K O=$O ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc)"
-$M ruan-mono_defconfig
+$M ruan_defconfig
 $M ${*:-Image dtbs}

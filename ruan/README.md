@@ -1,8 +1,8 @@
 # Linux 6.6 for ruan
 
 Linux 6.6 for the Redmi Pad Pro 5G / POCO Pad 5G (ruan, SM7435 "parrot").
-The kernel is monolithic: every driver is built in, so it runs with the
-stock 5.10 vendor partitions of an Android 16/17 ROM.
+It runs with the stock 5.10 vendor partitions of an Android 16/17 ROM.
+The kernel reports itself as `6.6.57-toffee`.
 
 ## Base
 
@@ -28,9 +28,10 @@ nodes (panel, touch, speaker amplifiers, cameras) still come from the stock
 
 ## Status
 
-Tested on crDroid 17:
+Tested on crDroid 17 and AxionOS 2.9:
 
-- Display (NT36532 C-PHY DSC panel, 120 Hz), LCD bias, backlight, sleep and wake
+- Display (NT36532 C-PHY DSC panel, 120 Hz and 60 Hz), LCD bias, backlight, sleep and wake
+- Night light and color modes
 - GPU (Adreno 710), hardware video decode and encode
 - Touch and pen (NT36532), the keyboard cover hall sensor
 - Speakers (four SIA81x9 amplifiers on the wcd937x codec)
@@ -41,6 +42,7 @@ Tested on crDroid 17:
 - Thermals (skin, battery and board thermistors over ADC_TM)
 - Modem: mobile data on 5G (IPA and rmnet), IMS registration, battery
 - Root with KernelSU Next v3.4.2, built in
+- SELinux enforcing
 
 Not done yet:
 
@@ -69,12 +71,12 @@ The result is `../out-66/arch/arm64/boot/Image` and
 `../out-66/arch/arm64/boot/dts/ruan/ruan.dtb`. Or by hand:
 
 ```
-make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 ruan-mono_defconfig
+make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 ruan_defconfig
 make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 Image dtbs
 ```
 
 In a ROM build, point `TARGET_KERNEL_SOURCE` at this tree with
-`TARGET_KERNEL_CONFIG := ruan-mono_defconfig` and build the dtb from
+`TARGET_KERNEL_CONFIG := ruan_defconfig` and build the dtb from
 source (`TARGET_KERNEL_DTB := ruan/ruan.dtb`). The `axion` branch of
 device_xiaomi_ruan-6.6 does this.
 

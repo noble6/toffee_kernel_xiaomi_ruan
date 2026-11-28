@@ -3085,7 +3085,7 @@ static int load_module(struct load_info *info, const char __user *uargs,
 }
 
 /*
- * ruan bring-up: the kernel is monolithic, but the ROM's vendor init still
+ * ruan: the drivers are built into the kernel, but the ROM's vendor init still
  * loads its 5.10 modules and waits for that to succeed before it carries
  * on. module.ignore_loads=1 makes every load succeed without loading
  * anything.

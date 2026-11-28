@@ -4,7 +4,7 @@
 #   ruan/mkimg66.sh <dir with the ROM's boot.img and vendor_boot.img>
 #
 # Takes the installed ROM's images and swaps in the 6.6 kernel and dtb.
-# The kernel is monolithic, so the 5.10 modules are removed from the
+# The kernel doesn't use the 5.10 modules, so they are removed from the
 # vendor ramdisk and first stage init loads nothing. The ROM's 5.10
 # modules on vendor_dlkm then fail to load later, which is harmless.
 #
