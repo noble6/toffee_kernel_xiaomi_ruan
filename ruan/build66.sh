@@ -13,6 +13,9 @@ K=$(cd "$(dirname "$0")/.." && pwd)
 CLANG=${CLANG:-$K/../clang-r563880c}
 O=${O:-$K/../out-66}
 export PATH=$CLANG/bin:$PATH
+# Shown in the kernel version (About phone): keep the build machine out of it
+export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-noble6}
+export KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-toffee}
 M="make -C $K O=$O ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc)"
 $M ruan_defconfig
 $M ${*:-Image dtbs}
