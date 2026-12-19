@@ -7091,9 +7091,26 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 	if (dsi_display && dsi_panel_has_fps_pen(dsi_display->panel) &&
 	    sde_enc->disp_info.intf_type == DRM_MODE_CONNECTOR_DSI &&
 	    (adj_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR)) {
+		u32 from = dsi_display->panel->mi_cfg.last_fps;
+		u32 to = adj_mode.timing.refresh_rate;
+
 		ruan_fps_pen = true;
 		mutex_lock(&dsi_display->panel->panel_lock);
 		sde_encoder_vid_wait_for_active(drm_enc);
+		/*
+		 * 120 and 60 Hz scan touch one way, 90/50/48/30 Hz the other.
+		 * Running a 90 Hz frame in the 120/60 Hz scan mode makes the
+		 * panel raise its error line and get reset, so leave that mode
+		 * first, as Xiaomi does for its other NT36532 tablets: clear
+		 * the scan setting, let one frame pass, then change the timing.
+		 */
+		if ((from == 120 || from == 60) && to != 120 && to != 60) {
+			if (dsi_panel_tx_cmd_set(dsi_display->panel,
+						 DSI_CMD_SET_DISP_PEN_CLEAR, false))
+				SDE_ERROR("failed to clear the touch scan setting\n");
+			sde_encoder_wait_for_event(drm_enc, MSM_ENC_VBLANK);
+			sde_encoder_vid_wait_for_active(drm_enc);
+		}
 	}
 	if (dsi_display && dsi_display->panel &&
 		sde_enc->disp_info.intf_type == DRM_MODE_CONNECTOR_DSI &&
