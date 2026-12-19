@@ -54,6 +54,19 @@
 #include "sde_fence.h"
 #include "sde_aiqe_common.h"
 #ifdef MI_DISPLAY_MODIFY
+/*
+ * ruan: when switching between the 120/60 Hz and 90/50/48/30 Hz touch
+ * scan modes, send the new scan mode before the timing change (bit 0:
+ * entering 90/50/48/30, bit 1: leaving them) or one frame after it.
+ * The frame between the two must suit both: entering, the new timing
+ * goes first; leaving, the scan mode does. Any other order flashes one
+ * garbled frame at each such switch.
+ */
+static unsigned int scan_switch_order = 2;
+module_param(scan_switch_order, uint, 0644);
+#endif
+
+#ifdef MI_DISPLAY_MODIFY
 #include "mi_sde_encoder.h"
 #include "dsi_drm.h"
 #include "dsi_display.h"
@@ -7040,6 +7053,7 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 	struct dsi_display *dsi_display = NULL;
 	struct dsi_display_mode adj_mode;
 	bool ruan_fps_pen = false;
+	bool ruan_scan_after = false;
 	struct drm_bridge *bridge;
 	int rc = 0;
 #endif
@@ -7099,17 +7113,20 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 		sde_encoder_vid_wait_for_active(drm_enc);
 		/*
 		 * With stock_scan_modes, 120 and 60 Hz scan touch one way and
-		 * 90/50/48/30 Hz the other. Running a frame of one family in
-		 * the other family's scan mode
-		 * makes the panel raise its error line and get reset, so switch
-		 * the scan mode first, let one frame pass, then change the
-		 * timing (and send the setting again after it).
+		 * 90/50/48/30 Hz the other. Switch the scan mode and the
+		 * timing one frame apart, in the order scan_switch_order sets.
 		 */
 		if (dsi_panel_fps_flex_scan(from) !=
 		    dsi_panel_fps_flex_scan(to)) {
-			dsi_panel_set_fps_pen_locked(dsi_display->panel, to);
-			sde_encoder_wait_for_event(drm_enc, MSM_ENC_VBLANK);
-			sde_encoder_vid_wait_for_active(drm_enc);
+			bool entering = dsi_panel_fps_flex_scan(to);
+
+			if (scan_switch_order & (entering ? 1 : 2)) {
+				dsi_panel_set_fps_pen_locked(dsi_display->panel, to);
+				sde_encoder_wait_for_event(drm_enc, MSM_ENC_VBLANK);
+				sde_encoder_vid_wait_for_active(drm_enc);
+			} else {
+				ruan_scan_after = true;
+			}
 		}
 	}
 	if (dsi_display && dsi_display->panel &&
@@ -7158,6 +7175,10 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 
 #ifdef MI_DISPLAY_MODIFY
 	if (ruan_fps_pen) {
+		if (ruan_scan_after) {
+			sde_encoder_wait_for_event(drm_enc, MSM_ENC_VBLANK);
+			sde_encoder_vid_wait_for_active(drm_enc);
+		}
 		dsi_panel_set_fps_pen_locked(dsi_display->panel,
 					     adj_mode.timing.refresh_rate);
 		mutex_unlock(&dsi_display->panel->panel_lock);
