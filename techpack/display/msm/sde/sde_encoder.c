@@ -7029,14 +7029,6 @@ int sde_encoder_vid_wait_for_active(
 }
 #endif
 
-#ifdef MI_DISPLAY_MODIFY
-/* ruan: 120 and 60 Hz share one touch scan mode, the other rates another */
-static int ruan_scan_family(u32 fps)
-{
-	return fps == 120 || fps == 60;
-}
-#endif
-
 void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 {
 	struct sde_encoder_virt *sde_enc;
@@ -7106,13 +7098,15 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 		mutex_lock(&dsi_display->panel->panel_lock);
 		sde_encoder_vid_wait_for_active(drm_enc);
 		/*
-		 * 120 and 60 Hz scan touch one way, 90/50/48/30 Hz the other.
-		 * Running a frame of one family in the other family's scan mode
+		 * With stock_scan_modes, 120 and 60 Hz scan touch one way and
+		 * 90/50/48/30 Hz the other. Running a frame of one family in
+		 * the other family's scan mode
 		 * makes the panel raise its error line and get reset, so switch
 		 * the scan mode first, let one frame pass, then change the
 		 * timing (and send the setting again after it).
 		 */
-		if (ruan_scan_family(from) != ruan_scan_family(to)) {
+		if (dsi_panel_fps_flex_scan(from) !=
+		    dsi_panel_fps_flex_scan(to)) {
 			dsi_panel_set_fps_pen_locked(dsi_display->panel, to);
 			sde_encoder_wait_for_event(drm_enc, MSM_ENC_VBLANK);
 			sde_encoder_vid_wait_for_active(drm_enc);

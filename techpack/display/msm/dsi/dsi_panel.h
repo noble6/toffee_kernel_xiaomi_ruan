@@ -491,6 +491,8 @@ void dsi_panel_dealloc_cmd_packets(struct dsi_panel_cmd_set *set);
 bool dsi_panel_has_fps_pen(struct dsi_panel *panel);
 int dsi_panel_set_fps_pen_locked(struct dsi_panel *panel, u32 fps);
 
+bool dsi_panel_fps_flex_scan(u32 fps);
+
 int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 				enum dsi_cmd_set_type type, bool do_peripheral_flush);
 int dsi_panel_update_backlight(struct dsi_panel *panel, u32 bl_lvl);

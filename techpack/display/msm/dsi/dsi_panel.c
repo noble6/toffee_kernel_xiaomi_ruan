@@ -2176,12 +2176,13 @@ static int dsi_panel_parse_dyn_clk_caps(struct dsi_panel *panel)
 }
 
 /*
- * ruan: the rates of the panel's dfps list that work. 120 and 60 Hz do;
- * at 90, 50, 48 and 30 Hz the NT36532 loses half the picture and blanks.
- * msm_drm.dfps_rates= on the command line changes the list (empty: all).
+ * ruan: the refresh rates offered. Empty (the default) means all of the
+ * panel's dfps list; msm_drm.dfps_rates= on the command line changes it.
+ * Rates the panel doesn't list are added as extra porch modes, from 24 Hz
+ * up to the panel's highest rate.
  */
-static unsigned int dfps_rates[8] = { 120, 60 };
-static int dfps_rates_num = 2;
+static unsigned int dfps_rates[16];
+static int dfps_rates_num;
 module_param_array(dfps_rates, uint, &dfps_rates_num, 0444);
 
 static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
@@ -2231,8 +2232,9 @@ static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 		goto error;
 	}
 
-	dfps_caps->dfps_list = kcalloc(dfps_caps->dfps_list_len, sizeof(u32),
-			GFP_KERNEL);
+	dfps_caps->dfps_list = kcalloc(max_t(u32, dfps_caps->dfps_list_len,
+					     ARRAY_SIZE(dfps_rates)),
+				       sizeof(u32), GFP_KERNEL);
 	if (!dfps_caps->dfps_list) {
 		rc = -ENOMEM;
 		goto error;
@@ -2264,12 +2266,10 @@ static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 		u32 n = 0, k;
 		int r;
 
-		for (k = 0; k < dfps_caps->dfps_list_len; k++)
-			for (r = 0; r < dfps_rates_num; r++)
-				if (dfps_caps->dfps_list[k] == dfps_rates[r]) {
-					dfps_caps->dfps_list[n++] = dfps_caps->dfps_list[k];
-					break;
-				}
+		for (r = 0; r < dfps_rates_num; r++)
+			if (dfps_rates[r] >= 24 &&
+			    dfps_rates[r] <= dfps_caps->max_refresh_rate)
+				dfps_caps->dfps_list[n++] = dfps_rates[r];
 		if (n) {
 			dfps_caps->dfps_list_len = n;
 			dfps_caps->min_refresh_rate = dfps_caps->dfps_list[0];
@@ -6641,13 +6641,28 @@ error:
 }
 
 /*
- * ruan's NT36532 panels scan touch and pen in step with the display, and
- * the scan setting depends on the refresh rate (120/60 Hz one way, 90/50/
- * 48/30 Hz the other). The panel has a command set per rate; without it
- * touch reports garbage after a rate change.
+ * ruan's NT36532 panels scan touch and pen in step with the display. The
+ * panel's tables put 120/60 Hz in one scan mode (B2 91) and 90/50/48/30 Hz
+ * in another (B2 00). Entering the second mode makes the panel raise its
+ * error line and get reset, and afterwards only the top quarter of the
+ * picture shows and touch stops. In the 120/60 Hz mode every rate works,
+ * picture and touch, so keep the panel there. stock_scan_modes=1 restores
+ * the panel's own table.
  */
+static bool stock_scan_modes;
+module_param(stock_scan_modes, bool, 0644);
+
+bool dsi_panel_fps_flex_scan(u32 fps)
+{
+	return stock_scan_modes && fps != 120 && fps != 60;
+}
+
 static int dsi_panel_fps_pen_cmd(u32 fps)
 {
+	if (!dsi_panel_fps_flex_scan(fps))
+		return fps == 60 ? DSI_CMD_SET_DISP_PEN_60HZ :
+				   DSI_CMD_SET_DISP_PEN_120HZ;
+
 	switch (fps) {
 	case 120: return DSI_CMD_SET_DISP_PEN_120HZ;
 	case 90: return DSI_CMD_SET_DISP_PEN_90HZ;
