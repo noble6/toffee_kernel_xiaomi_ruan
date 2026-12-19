@@ -9,6 +9,7 @@
 #include <linux/slab.h>
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
+#include <linux/interrupt.h>
 
 #include "mi_disp_print.h"
 #include "dsi_panel.h"
@@ -20,6 +21,22 @@
 #define SMEM_SW_DISPLAY_GAMMA_TABLE 498
 #define SMEM_SW_DISPLAY_LHBM_TABLE 500
 #define SMEM_SW_DISPLAY_PANEL_TYPE_TABLE 501
+
+/*
+ * Xiaomi device trees carry the interrupt flags of the ESD pins in the
+ * third cell of the gpio property (e.g. 0x2004: oneshot, level high);
+ * their 5.10 driver got them from of_get_named_gpio_flags(). Without
+ * them the pin was requested edge triggered, and short pulses the panel
+ * puts on it at 90/50/48/30 Hz were taken for a dead panel.
+ */
+static u32 mi_esd_gpio_cell_flags(void *node, const char *prop)
+{
+	u32 flags = 0;
+
+	if (of_property_read_u32_index(node, prop, 2, &flags))
+		return 0;
+	return flags & (IRQF_TRIGGER_MASK | IRQF_ONESHOT);
+}
 
 int mi_dsi_panel_parse_esd_gpio_config(struct dsi_panel *panel)
 {
@@ -42,6 +59,9 @@ int mi_dsi_panel_parse_esd_gpio_config(struct dsi_panel *panel)
 	}
 
 	rc = utils->read_u32(utils->data, "mi,esd-err-irq-gpio-flag", &mi_cfg->esd_err_irq_flags);
+	if (rc)
+		mi_cfg->esd_err_irq_flags = mi_esd_gpio_cell_flags(utils->data,
+						"mi,esd-err-irq-gpio");
 	if (mi_cfg->esd_err_irq_flags)
 			DISP_DEBUG("mi,esd-err-irq-gpio-flag is defined\n");
 
@@ -60,6 +80,9 @@ int mi_dsi_panel_parse_esd_gpio_config(struct dsi_panel *panel)
 	}
 
 	rc = utils->read_u32(utils->data, "mi,esd-err-irq-gpio-flag-second", &mi_cfg->esd_err_irq_flags_second);
+	if (rc)
+		mi_cfg->esd_err_irq_flags_second = mi_esd_gpio_cell_flags(utils->data,
+						"mi,esd-err-irq-gpio-second");
 	if (mi_cfg->esd_err_irq_flags_second)
 			DISP_DEBUG("mi,esd-err-irq-gpio-flag-second is defined\n");
 
