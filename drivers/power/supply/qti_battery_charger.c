@@ -47,6 +47,8 @@
 #define BC_SHUTDOWN_NOTIFY		0x47
 #define BC_CHG_CTRL_LIMIT_EN		0x48
 #define BC_HBOOST_VMAX_CLAMP_NOTIFY	0x79
+#define BC_XM_STATUS_GET		0x50
+#define BC_XM_STATUS_SET		0x51
 #define BC_GENERIC_NOTIFY		0x80
 
 /* Generic definitions */
@@ -57,11 +59,13 @@
 #define WLS_FW_UPDATE_TIME_MS		1000
 #define WLS_FW_BUF_SIZE			128
 #define DEFAULT_RESTRICT_FCC_UA		1000000
+#define BYPASS_MIN_FCC_UA		50000
 
 enum psy_type {
 	PSY_TYPE_BATTERY,
 	PSY_TYPE_USB,
 	PSY_TYPE_WLS,
+	PSY_TYPE_XM,
 	PSY_TYPE_MAX,
 };
 
@@ -102,6 +106,52 @@ enum battery_property_id {
 	BATT_CURR_AVG,
 	BATT_PARALLEL_CELL_COUNT,
 	BATT_PROP_MAX,
+};
+
+/*
+ * Xiaomi property group of the ruan battery firmware. The order is
+ * fixed by the firmware and matches Xiaomi's 5.10 driver.
+ */
+enum xm_property_id {
+	XM_PROP_CC_ORIENTATION,
+	XM_PROP_TYPEC_MODE,
+	XM_PROP_REAL_TYPE,
+	XM_PROP_BATTERY_ID,
+	XM_PROP_AUTHENTIC,
+	XM_PROP_INPUT_SUSPEND,
+	XM_PROP_FAST_CHG_MODE,
+	XM_PROP_VERIFY_PROCESS,
+	XM_PROP_VDM_CMD_CHARGER_VERSION,
+	XM_PROP_VDM_CMD_CHARGER_VOLTAGE,
+	XM_PROP_VDM_CMD_CHARGER_TEMP,
+	XM_PROP_VDM_CMD_SESSION_SEED,
+	XM_PROP_VDM_CMD_AUTHENTICATION,
+	XM_PROP_VDM_CMD_VERIFIED,
+	XM_PROP_VDM_CMD_REMOVE_COMPENSATION,
+	XM_PROP_VDM_CMD_REVERSE_AUTHEN,
+	XM_PROP_CURRENT_STATE,
+	XM_PROP_ADAPTER_ID,
+	XM_PROP_ADAPTER_SVID,
+	XM_PROP_PD_VERIFED,
+	XM_PROP_PDO2,
+	XM_PROP_UVDM_STATE,
+	XM_PROP_SHUTDOWN_DELAY,
+	XM_PROP_SHIPMODE_COUNT_RESET,
+	XM_PROP_QUICK_CHARGE_TYPE,
+	XM_PROP_APDO_MAX,
+	XM_PROP_CP_BUS_CURRENT,
+	XM_PROP_SOC_DECIMAL,
+	XM_PROP_SOC_DECIMAL_RATE,
+	XM_PROP_CYCLE_FAKE,
+	XM_PROP_TEMP_FAKE,
+	XM_PROP_MTBF_CURRENT,
+	XM_PROP_RAW_SOC,
+	XM_PROP_CONNECTOR_TEMP,
+	XM_PROP_SMART_BATT,
+	XM_PROP_NIGHT_CHARGING,
+	XM_PROP_SMART_CHG,
+	XM_PROP_CHG_DEBUG,
+	XM_PROP_MAX,
 };
 
 enum usb_property_id {
@@ -247,6 +297,8 @@ struct battery_chg_dev {
 	struct completion		fw_buf_ack;
 	struct completion		fw_update_ack;
 	struct psy_state		psy_list[PSY_TYPE_MAX];
+	struct power_supply		*auth_psy;
+	bool				shutdown_delay_en;
 	struct dentry			*debugfs_dir;
 	void				*notifier_cookie;
 	u32				*thermal_levels;
@@ -320,6 +372,9 @@ static const int usb_prop_map[USB_PROP_MAX] = {
 	[USB_INPUT_CURR_LIMIT]	= POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
 	[USB_ADAP_TYPE]		= POWER_SUPPLY_PROP_USB_TYPE,
 	[USB_TEMP]		= POWER_SUPPLY_PROP_TEMP,
+};
+
+static const int xm_prop_map[XM_PROP_MAX] = {
 };
 
 static const int wls_prop_map[WLS_PROP_MAX] = {
@@ -445,10 +500,26 @@ static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 	return rc;
 }
 
+/*
+ * ruan's battery firmware has the older property list: it ends after
+ * BATT_POWER_AVG with BATT_CAPACITY_LEVEL at 24. The ids from
+ * BATT_CHG_CTRL_EN on mean something else there or are rejected (every
+ * CURRENT_AVG poll logged an error), so don't send them.
+ */
+static bool battery_prop_unsupported(struct battery_chg_dev *bcdev,
+				     struct psy_state *pst, u32 prop_id)
+{
+	return pst == &bcdev->psy_list[PSY_TYPE_BATTERY] &&
+	       prop_id >= BATT_CHG_CTRL_EN;
+}
+
 static int write_property_id(struct battery_chg_dev *bcdev,
 			struct psy_state *pst, u32 prop_id, u32 val)
 {
 	struct battery_charger_req_msg req_msg = { { 0 } };
+
+	if (battery_prop_unsupported(bcdev, pst, prop_id))
+		return -EOPNOTSUPP;
 
 	req_msg.property_id = prop_id;
 	req_msg.battery_id = 0;
@@ -468,6 +539,9 @@ static int read_property_id(struct battery_chg_dev *bcdev,
 			struct psy_state *pst, u32 prop_id)
 {
 	struct battery_charger_req_msg req_msg = { { 0 } };
+
+	if (battery_prop_unsupported(bcdev, pst, prop_id))
+		return -EOPNOTSUPP;
 
 	req_msg.property_id = prop_id;
 	req_msg.battery_id = 0;
@@ -715,9 +789,19 @@ static void handle_message(struct battery_chg_dev *bcdev, void *data,
 		}
 
 		break;
+	case BC_XM_STATUS_GET:
+		pst = &bcdev->psy_list[PSY_TYPE_XM];
+		if (validate_message(bcdev, resp_msg, len) &&
+		    resp_msg->property_id < pst->prop_count) {
+			pst->prop[resp_msg->property_id] = resp_msg->value;
+			ack_set = true;
+		}
+
+		break;
 	case BC_BATTERY_STATUS_SET:
 	case BC_USB_STATUS_SET:
 	case BC_WLS_STATUS_SET:
+	case BC_XM_STATUS_SET:
 		if (validate_message(bcdev, data, len))
 			ack_set = true;
 
@@ -1315,7 +1399,15 @@ static int __battery_psy_set_charge_current(struct battery_chg_dev *bcdev,
 	int rc;
 
 	if (bcdev->restrict_chg_en) {
-		fcc_ua = min_t(u32, fcc_ua, bcdev->restrict_fcc_ua);
+		/*
+		 * Below 50 mA the ruan charger firmware turns its input off,
+		 * so a 0 mA restriction (bypass charging) ran the tablet from
+		 * the battery while plugged in. At 50 mA the adapter powers
+		 * the system and the battery only gets a trickle. Thermal
+		 * limits below that still stop the input as before.
+		 */
+		fcc_ua = min_t(u32, fcc_ua, max_t(u32, bcdev->restrict_fcc_ua,
+						  BYPASS_MIN_FCC_UA));
 		fcc_ua = min_t(u32, fcc_ua, bcdev->thermal_fcc_ua);
 	}
 
@@ -1456,11 +1548,8 @@ static enum power_supply_property battery_props[] = {
 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
 	POWER_SUPPLY_PROP_VOLTAGE_MAX,
 	POWER_SUPPLY_PROP_CURRENT_NOW,
-	POWER_SUPPLY_PROP_CURRENT_AVG,
 	POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT,
 	POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX,
-	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
-	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 	POWER_SUPPLY_PROP_TEMP,
 	POWER_SUPPLY_PROP_TECHNOLOGY,
 	POWER_SUPPLY_PROP_CHARGE_COUNTER,
@@ -1946,7 +2035,8 @@ static ssize_t restrict_cur_store(const struct class *c,
 	prev_fcc_ua = bcdev->restrict_fcc_ua;
 	bcdev->restrict_fcc_ua = fcc_ua;
 	if (bcdev->restrict_chg_en) {
-		rc = __battery_psy_set_charge_current(bcdev, fcc_ua);
+		rc = __battery_psy_set_charge_current(bcdev,
+						      bcdev->thermal_fcc_ua);
 		if (rc < 0) {
 			bcdev->restrict_fcc_ua = prev_fcc_ua;
 			return rc;
@@ -1980,8 +2070,8 @@ static ssize_t restrict_chg_store(const struct class *c,
 		return -EINVAL;
 
 	bcdev->restrict_chg_en = val;
-	rc = __battery_psy_set_charge_current(bcdev, bcdev->restrict_chg_en ?
-			bcdev->restrict_fcc_ua : bcdev->thermal_fcc_ua);
+	/* the restriction, when on, is applied by the helper */
+	rc = __battery_psy_set_charge_current(bcdev, bcdev->thermal_fcc_ua);
 	if (rc < 0)
 		return rc;
 
@@ -2240,6 +2330,176 @@ static ssize_t battery_parallel_cell_count_show(const struct class *c,
 }
 static CLASS_ATTR_RO(battery_parallel_cell_count);
 
+/*
+ * Xiaomi charger controls (property group 0x50/0x51), under the names
+ * Xiaomi's 5.10 driver used, which Xiaomi's userspace and the ROM read.
+ */
+static ssize_t xm_show(const struct class *c, char *buf, u32 prop,
+		       const char *fmt)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	struct psy_state *pst = &bcdev->psy_list[PSY_TYPE_XM];
+	int rc;
+
+	rc = read_property_id(bcdev, pst, prop);
+	if (rc < 0)
+		return rc;
+	return scnprintf(buf, PAGE_SIZE, fmt, pst->prop[prop]);
+}
+
+static ssize_t xm_store(const struct class *c, const char *buf, size_t count,
+			u32 prop)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	int rc, val;
+
+	if (kstrtoint(buf, 0, &val))
+		return -EINVAL;
+	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_XM], prop, val);
+	return rc < 0 ? rc : count;
+}
+
+#define XM_SHOW(_name, _prop, _fmt)					\
+static ssize_t _name##_show(const struct class *c,			\
+			    const struct class_attribute *attr, char *buf) \
+{									\
+	return xm_show(c, buf, _prop, _fmt);				\
+}
+
+#define XM_ATTR_RO(_name, _prop, _fmt)					\
+	XM_SHOW(_name, _prop, _fmt)					\
+	static CLASS_ATTR_RO(_name)
+
+#define XM_ATTR_RW(_name, _prop, _fmt)					\
+	XM_SHOW(_name, _prop, _fmt)					\
+static ssize_t _name##_store(const struct class *c,			\
+			     const struct class_attribute *attr,	\
+			     const char *buf, size_t count)		\
+{									\
+	return xm_store(c, buf, count, _prop);				\
+}									\
+	static CLASS_ATTR_RW(_name)
+
+XM_ATTR_RO(authentic, XM_PROP_AUTHENTIC, "%u\n");
+XM_ATTR_RO(typec_cc_orientation, XM_PROP_CC_ORIENTATION, "%u\n");
+XM_ATTR_RO(fast_chg_mode, XM_PROP_FAST_CHG_MODE, "%u\n");
+XM_ATTR_RO(fastchg_mode, XM_PROP_FAST_CHG_MODE, "%u\n");
+XM_ATTR_RO(apdo_max, XM_PROP_APDO_MAX, "%u\n");
+XM_ATTR_RO(soc_decimal, XM_PROP_SOC_DECIMAL, "%u");
+XM_ATTR_RO(soc_decimal_rate, XM_PROP_SOC_DECIMAL_RATE, "%u");
+XM_ATTR_RO(connector_temp, XM_PROP_CONNECTOR_TEMP, "%d");
+XM_ATTR_RW(input_suspend, XM_PROP_INPUT_SUSPEND, "%u\n");
+XM_ATTR_RW(smart_batt, XM_PROP_SMART_BATT, "%u\n");
+XM_ATTR_RW(smart_chg, XM_PROP_SMART_CHG, "%u\n");
+XM_ATTR_RW(night_charging, XM_PROP_NIGHT_CHARGING, "%d");
+
+static ssize_t raw_soc_show(const struct class *c,
+			    const struct class_attribute *attr, char *buf)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	struct psy_state *pst = &bcdev->psy_list[PSY_TYPE_XM];
+	int rc;
+
+	rc = read_property_id(bcdev, pst, XM_PROP_RAW_SOC);
+	if (rc < 0)
+		return rc;
+	return scnprintf(buf, PAGE_SIZE, "%u", pst->prop[XM_PROP_RAW_SOC] / 100);
+}
+static CLASS_ATTR_RO(raw_soc);
+
+static const char * const xm_battery_id_text[] = { "Unknown", "XWD", "NVT" };
+
+static ssize_t battery_id_show(const struct class *c,
+			       const struct class_attribute *attr, char *buf)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	struct psy_state *pst = &bcdev->psy_list[PSY_TYPE_XM];
+	u32 id;
+	int rc;
+
+	rc = read_property_id(bcdev, pst, XM_PROP_BATTERY_ID);
+	if (rc < 0)
+		return rc;
+	id = pst->prop[XM_PROP_BATTERY_ID];
+	if (id >= ARRAY_SIZE(xm_battery_id_text))
+		id = 0;
+	return scnprintf(buf, PAGE_SIZE, "%s\n", xm_battery_id_text[id]);
+}
+static CLASS_ATTR_RO(battery_id);
+
+static ssize_t battery_type_show(const struct class *c,
+				 const struct class_attribute *attr, char *buf)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	struct psy_state *pst = &bcdev->psy_list[PSY_TYPE_XM];
+	int rc;
+
+	rc = read_property_id(bcdev, pst, XM_PROP_BATTERY_ID);
+	if (rc < 0)
+		return rc;
+	switch (pst->prop[XM_PROP_BATTERY_ID]) {
+	case 1:
+		return scnprintf(buf, PAGE_SIZE, "XWD-10000mAh\n");
+	case 2:
+		return scnprintf(buf, PAGE_SIZE, "NVT-10000mAh\n");
+	default:
+		return scnprintf(buf, PAGE_SIZE, "Unknown\n");
+	}
+}
+static CLASS_ATTR_RO(battery_type);
+
+static ssize_t chip_ok_show(const struct class *c,
+			    const struct class_attribute *attr, char *buf)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	union power_supply_propval pval = { 0, };
+
+	if (!bcdev->auth_psy)
+		bcdev->auth_psy = power_supply_get_by_name("batt_verify");
+	if (!bcdev->auth_psy)
+		return -ENODEV;
+	power_supply_get_property(bcdev->auth_psy, POWER_SUPPLY_PROP_ONLINE,
+				  &pval);
+	return scnprintf(buf, PAGE_SIZE, "%d\n", pval.intval);
+}
+static CLASS_ATTR_RO(chip_ok);
+
+static ssize_t shutdown_delay_show(const struct class *c,
+				   const struct class_attribute *attr, char *buf)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	struct psy_state *pst = &bcdev->psy_list[PSY_TYPE_XM];
+	int rc;
+
+	rc = read_property_id(bcdev, pst, XM_PROP_SHUTDOWN_DELAY);
+	if (rc < 0)
+		return rc;
+	return scnprintf(buf, PAGE_SIZE, "%u", bcdev->shutdown_delay_en ?
+			 pst->prop[XM_PROP_SHUTDOWN_DELAY] : 0);
+}
+
+static ssize_t shutdown_delay_store(const struct class *c,
+				    const struct class_attribute *attr,
+				    const char *buf, size_t count)
+{
+	struct battery_chg_dev *bcdev = container_of(c, struct battery_chg_dev,
+						battery_class);
+	bool val;
+
+	if (kstrtobool(buf, &val))
+		return -EINVAL;
+	bcdev->shutdown_delay_en = val;
+	return count;
+}
+static CLASS_ATTR_RW(shutdown_delay);
+
 static struct attribute *battery_class_attrs[] = {
 	&class_attr_soh.attr,
 	&class_attr_resistance.attr,
@@ -2261,6 +2521,23 @@ static struct attribute *battery_class_attrs[] = {
 	&class_attr_usb_typec_compliant.attr,
 	&class_attr_charge_control_en.attr,
 	&class_attr_battery_parallel_cell_count.attr,
+	&class_attr_authentic.attr,
+	&class_attr_chip_ok.attr,
+	&class_attr_battery_id.attr,
+	&class_attr_battery_type.attr,
+	&class_attr_typec_cc_orientation.attr,
+	&class_attr_input_suspend.attr,
+	&class_attr_fast_chg_mode.attr,
+	&class_attr_fastchg_mode.attr,
+	&class_attr_apdo_max.attr,
+	&class_attr_soc_decimal.attr,
+	&class_attr_soc_decimal_rate.attr,
+	&class_attr_raw_soc.attr,
+	&class_attr_connector_temp.attr,
+	&class_attr_smart_batt.attr,
+	&class_attr_smart_chg.attr,
+	&class_attr_night_charging.attr,
+	&class_attr_shutdown_delay.attr,
 	NULL,
 };
 ATTRIBUTE_GROUPS(battery_class);
@@ -2540,6 +2817,11 @@ static int battery_chg_probe(struct platform_device *pdev)
 	bcdev->psy_list[PSY_TYPE_WLS].prop_count = WLS_PROP_MAX;
 	bcdev->psy_list[PSY_TYPE_WLS].opcode_get = BC_WLS_STATUS_GET;
 	bcdev->psy_list[PSY_TYPE_WLS].opcode_set = BC_WLS_STATUS_SET;
+	bcdev->psy_list[PSY_TYPE_XM].map = xm_prop_map;
+	bcdev->psy_list[PSY_TYPE_XM].prop_count = XM_PROP_MAX;
+	bcdev->psy_list[PSY_TYPE_XM].opcode_get = BC_XM_STATUS_GET;
+	bcdev->psy_list[PSY_TYPE_XM].opcode_set = BC_XM_STATUS_SET;
+	bcdev->shutdown_delay_en = true;
 
 	for (i = 0; i < PSY_TYPE_MAX; i++) {
 		bcdev->psy_list[i].prop =

@@ -2504,12 +2504,14 @@
 			qcom,can-sleep;
 		};
 
+		/* not fitted on ruan: probing it only fails a bus transaction */
 		pmr735a_debug: qcom,pmr735a-debug@6 {
 			compatible = "qcom,spmi-pmic";
 			reg = <6 SPMI_USID>;
 			#address-cells = <2>;
 			#size-cells = <0>;
 			qcom,can-sleep;
+			status = "disabled";
 		};
 	};
 
