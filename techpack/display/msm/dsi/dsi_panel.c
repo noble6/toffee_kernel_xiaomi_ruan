@@ -2176,13 +2176,13 @@ static int dsi_panel_parse_dyn_clk_caps(struct dsi_panel *panel)
 }
 
 /*
- * ruan: the refresh rates offered. Empty (the default) means all of the
- * panel's dfps list; msm_drm.dfps_rates= on the command line changes it.
+ * ruan: the refresh rates offered. 50, 48 and 30 Hz still glitch, so they
+ * are left out; msm_drm.dfps_rates= on the command line changes the list.
  * Rates the panel doesn't list are added as extra porch modes, from 24 Hz
  * up to the panel's highest rate.
  */
-static unsigned int dfps_rates[16];
-static int dfps_rates_num;
+static unsigned int dfps_rates[16] = { 120, 90, 60 };
+static int dfps_rates_num = 3;
 module_param_array(dfps_rates, uint, &dfps_rates_num, 0444);
 
 static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
@@ -6643,14 +6643,16 @@ error:
 /*
  * ruan's NT36532 panels scan touch and pen in step with the display. The
  * panel's tables put 120/60 Hz in one scan mode (B2 91) and 90/50/48/30 Hz
- * in another (B2 00). Entering the second mode makes the panel raise its
- * error line and get reset, and afterwards only the top quarter of the
- * picture shows and touch stops. In the 120/60 Hz mode every rate works,
- * picture and touch, so keep the panel there. stock_scan_modes=1 restores
- * the panel's own table.
+ * in another (B2 00). The second mode pauses the picture for touch at
+ * fixed line counts of a 120 Hz frame, so those rates need a 120 Hz frame
+ * with longer lines (see dsi_display_ruan_flex_timing()); with a frame
+ * made longer by front porch lines the panel loses step part way down,
+ * raises its error line and touch stops. The 120/60 Hz mode at other
+ * rates shows a doubled picture and has no touch at 90 Hz.
+ * stock_scan_modes=0 keeps the 120/60 Hz mode at every rate.
  */
-static bool stock_scan_modes;
-module_param(stock_scan_modes, bool, 0644);
+static bool stock_scan_modes = true;
+module_param(stock_scan_modes, bool, 0444);
 
 bool dsi_panel_fps_flex_scan(u32 fps)
 {

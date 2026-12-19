@@ -5554,6 +5554,50 @@ static int dsi_display_dfps_calc_front_porch(
  *                      display->panel->cur_mode.
  * Return: error code.
  */
+#ifdef MI_DISPLAY_MODIFY
+/*
+ * Turn a dfps mode built from the base timing into a 120 Hz frame with
+ * longer lines: VFP as for 120 Hz, HFP stretched to reach the mode's rate.
+ */
+/* longest line allowed for those modes, in % of the 120 Hz line (0: any) */
+static unsigned int flex_line_pct;
+module_param(flex_line_pct, uint, 0444);
+
+static void dsi_display_ruan_flex_timing(struct dsi_display_mode *mode,
+					 u32 base_fps, u32 base_vfp)
+{
+	struct dsi_mode_info *t = &mode->timing;
+	struct dsi_mode_info base = *t;
+	u32 vfp, hfp, line_fps;
+
+	base.v_front_porch = base_vfp;
+	if (dsi_display_dfps_calc_front_porch(base_fps, 120,
+			dsi_h_total_dce(&base), DSI_V_TOTAL(&base),
+			base_vfp, &vfp))
+		return;
+	base.v_front_porch = vfp;
+	/* the rate the 120 Hz frame would have with the longest line allowed */
+	line_fps = t->refresh_rate;
+	if (flex_line_pct && 120 * 100 / flex_line_pct > line_fps)
+		line_fps = 120 * 100 / flex_line_pct;
+	if (dsi_display_dfps_calc_front_porch(120, line_fps,
+			DSI_V_TOTAL(&base), dsi_h_total_dce(&base),
+			base.h_front_porch, &hfp))
+		return;
+	base.h_front_porch = hfp;
+	/* make up the rest with front porch lines */
+	if (line_fps != t->refresh_rate &&
+	    dsi_display_dfps_calc_front_porch(line_fps, t->refresh_rate,
+			dsi_h_total_dce(&base), DSI_V_TOTAL(&base),
+			vfp, &vfp))
+		return;
+	t->v_front_porch = vfp;
+	t->h_front_porch = hfp;
+	DSI_INFO("%u Hz: 120 Hz frame, vfp %u hfp %u\n", t->refresh_rate,
+		 vfp, hfp);
+}
+#endif
+
 static int dsi_display_get_dfps_timing(struct dsi_display *display,
 			struct dsi_display_mode *adj_mode,
 				u32 curr_refresh_rate)
@@ -7994,6 +8038,7 @@ int dsi_display_get_modes_helper(struct dsi_display *display,
 			struct dsi_display_mode *sub_mode =
 					&display->modes[array_idx];
 			u32 curr_refresh_rate;
+			u32 base_vfp;
 			bool multi_timing = false;
 			int j = 0;
 
@@ -8084,8 +8129,22 @@ int dsi_display_get_modes_helper(struct dsi_display *display,
 				}
 			}
 #endif
+			base_vfp = sub_mode->timing.v_front_porch;
 			dsi_display_get_dfps_timing(display, sub_mode,
 					curr_refresh_rate);
+#ifdef MI_DISPLAY_MODIFY
+			/*
+			 * ruan: in the scan mode the NT36532 uses at 90/50/48/30 Hz
+			 * the panel times its touch periods by lines of a 120 Hz
+			 * frame. A frame made longer with front porch lines falls
+			 * out of step with them part way down the screen (the
+			 * rest is garbage and touch stops). Keep the 120 Hz frame
+			 * and lengthen the lines instead for those rates.
+			 */
+			if (dsi_panel_fps_flex_scan(sub_mode->timing.refresh_rate))
+				dsi_display_ruan_flex_timing(sub_mode, curr_refresh_rate,
+							     base_vfp);
+#endif
 			dsi_panel_get_fps_switch_cmd(display->panel, sub_mode,
 					sub_mode->timing.refresh_rate);
 #ifdef MI_DISPLAY_MODIFY

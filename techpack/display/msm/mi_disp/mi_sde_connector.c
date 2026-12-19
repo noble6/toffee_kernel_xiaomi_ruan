@@ -24,6 +24,10 @@
 #include "vis_display.h"
 #endif
 
+/* debug: log ESD pin events without resetting the panel */
+static bool esd_ignore;
+module_param(esd_ignore, bool, 0644);
+
 static irqreturn_t mi_esd_err_irq_handle(int irq, void *data)
 {
 	struct sde_connector *c_conn = (struct sde_connector *)data;
@@ -45,6 +49,11 @@ static irqreturn_t mi_esd_err_irq_handle(int irq, void *data)
 		}
 
 		DISP_INFO("%s display esd irq trigging \n", display->display_type);
+		if (esd_ignore) {
+			/* a level interrupt would fire again at once: mask it */
+			disable_irq_nosync(irq);
+			return IRQ_HANDLED;
+		}
 
 		dsi_panel_acquire_panel_lock(display->panel);
 		mi_dsi_panel_esd_irq_ctrl_locked(display->panel, false);
