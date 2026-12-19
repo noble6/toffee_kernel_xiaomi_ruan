@@ -1164,6 +1164,9 @@ static int qcom_stats_remove(struct platform_device *pdev)
 	return 0;
 }
 
+static bool cx_vote_suspend_dump;
+module_param(cx_vote_suspend_dump, bool, 0644);
+
 static int qcom_stats_suspend(struct device *dev)
 {
 	struct stats_drvdata *drv = dev_get_drvdata(dev);
@@ -1174,14 +1177,22 @@ static int qcom_stats_suspend(struct device *dev)
 
 //cxvt info
 	struct qcom_stats_cx_vote_info vote_info[MAX_DRV+1];
-	memset(vote_info, 0, (int)sizeof(struct qcom_stats_cx_vote_info)*(MAX_DRV+1));
-	cx_stats_get_ss_vote_info(MAX_DRV, vote_info);
 
-	printk("CXVT INFO(OWEN DRV):");
-	for(i = 0; i < MAX_DRV; i++){
-		printk(KERN_CONT "%02x|", vote_info[i].level);
+	/*
+	 * ruan: the AOP doesn't answer this QMP request at suspend_late, so
+	 * qmp_send() waits for its 1 s timeout on every suspend. Only dump
+	 * the CX votes when asked to.
+	 */
+	if (cx_vote_suspend_dump) {
+		memset(vote_info, 0, (int)sizeof(struct qcom_stats_cx_vote_info)*(MAX_DRV+1));
+		cx_stats_get_ss_vote_info(MAX_DRV, vote_info);
+
+		printk("CXVT INFO(OWEN DRV):");
+		for(i = 0; i < MAX_DRV; i++){
+			printk(KERN_CONT "%02x|", vote_info[i].level);
+		}
+		printk(KERN_CONT "\n");
 	}
-	printk(KERN_CONT "\n");
 
 // LLC active info
 #ifdef LLC_INFO_PRINT
