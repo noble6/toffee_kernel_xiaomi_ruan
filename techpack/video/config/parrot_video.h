@@ -8,6 +8,7 @@
 #define CONFIG_MSM_VIDC_IRIS2    1
 
 /* newer 6.6 kernels have these in linux/minmax.h */
+#include <linux/minmax.h>
 #ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #endif

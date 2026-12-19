@@ -244,11 +244,7 @@ enum ufs_qcom_phy_init_type {
 #define DME_VS_CORE_CLK_CTRL_DME_HW_CGC_EN			BIT(9)
 
 /* Device Quirks */
-/*
- * Some ufs devices may need more time to be in hibern8 before exiting.
- * Enable this quirk to give it an additional 100us.
- */
-#define UFS_DEVICE_QUIRK_PA_HIBER8TIME          (1 << 15)
+/* UFS_DEVICE_QUIRK_PA_HIBER8TIME is in ufs_quirks.h, handled by the core */
 
 /*
  * Some ufs device vendors need a different TSync length.

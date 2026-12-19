@@ -6,6 +6,7 @@ This module contains a full list of kernel modules
  compiled by GKI.
 """
 
+# LINT.IfChange
 _COMMON_GKI_MODULES_LIST = [
     # keep sorted
     "drivers/block/virtio_blk.ko",
@@ -41,11 +42,14 @@ _COMMON_GKI_MODULES_LIST = [
     "drivers/pps/pps_core.ko",
     "drivers/ptp/ptp.ko",
     "drivers/usb/class/cdc-acm.ko",
+    "drivers/usb/host/xhci-pci.ko",
+    "drivers/usb/host/xhci-pci-renesas.ko",
     "drivers/usb/mon/usbmon.ko",
     "drivers/usb/serial/ftdi_sio.ko",
     "drivers/usb/serial/usbserial.ko",
     "drivers/virtio/virtio_balloon.ko",
     "drivers/virtio/virtio_pci.ko",
+    "drivers/virtio/virtio_pci_legacy_dev.ko",
     "drivers/virtio/virtio_pci_modern_dev.ko",
     "kernel/kheaders.ko",
     "lib/crypto/libarc4.ko",
@@ -95,6 +99,7 @@ _ARM64_GKI_MODULES_LIST = [
     "drivers/misc/open-dice.ko",
     "drivers/ptp/ptp_kvm.ko",
 ]
+# LINT.ThenChange(android/abi_gki_protected_exports_aarch64)
 
 _X86_GKI_MODULES_LIST = [
     # keep sorted
@@ -164,6 +169,12 @@ _KUNIT_CLK_MODULES_LIST = [
     "drivers/clk/clk_test.ko",
 ]
 
+# KUnit test modules only built on 64-bit GKI targets (arm64 and x86_64)
+_KUNIT_64BIT_MODULES_LIST = [
+    # keep sorted
+    "drivers/android/tests/wrapfd_kunit.ko",
+]
+
 # buildifier: disable=unnamed-macro
 def get_kunit_modules_list(arch = None):
     """ Provides the list of GKI modules.
@@ -178,11 +189,11 @@ def get_kunit_modules_list(arch = None):
     if arch == "arm":
         kunit_modules_list += _KUNIT_CLK_MODULES_LIST
     elif arch == "arm64":
-        kunit_modules_list += _KUNIT_CLK_MODULES_LIST
+        kunit_modules_list += _KUNIT_CLK_MODULES_LIST + _KUNIT_64BIT_MODULES_LIST
     elif arch == "i386":
         kunit_modules_list += []
     elif arch == "x86_64":
-        kunit_modules_list += []
+        kunit_modules_list += _KUNIT_64BIT_MODULES_LIST
     else:
         fail("{}: arch {} not supported. Use one of [arm, arm64, i386, x86_64]".format(
             str(native.package_relative_label(":x")).removesuffix(":x"),
@@ -191,11 +202,13 @@ def get_kunit_modules_list(arch = None):
 
     return kunit_modules_list
 
+# LINT.IfChange
 _COMMON_UNPROTECTED_MODULES_LIST = [
     "drivers/block/zram/zram.ko",
     "kernel/kheaders.ko",
     "mm/zsmalloc.ko",
 ]
+# LINT.ThenChange(android/abi_gki_protected_exports_aarch64)
 
 # buildifier: disable=unnamed-macro
 def get_gki_protected_modules_list(arch = None):
