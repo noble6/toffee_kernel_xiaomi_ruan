@@ -3,9 +3,13 @@
 Toffee is this Linux 6.6 kernel for the Redmi Pad Pro 5G / POCO Pad 5G
 (ruan) packaged as a flashable AnyKernel3 zip, with root built in:
 
-- KernelSU Next v3.4.2
+- KernelSU Next 33767 (dev, v3.4.2-412-g637c18ba). Use the manager of
+  the same build: an older manager's ksud doesn't apply its settings
+  on this kernel.
 - SUSFS (KernelSU Next's SUSFS guard, built into the kernel with
   `CONFIG_KSU_SUSFS`, so it needs no module loading)
+- NoMount v2.4.0, built in (`CONFIG_NOMOUNT`), for the NoMount
+  metamodule: modules load without mounts
 
 ## Requirements
 
