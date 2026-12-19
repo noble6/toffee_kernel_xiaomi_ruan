@@ -1007,6 +1007,17 @@ static int icnss_get_temperature(struct icnss_priv *priv, int *temp)
 
 	icnss_pr_dbg("Thermal Sensor is %s\n", tsens);
 	thermal_dev = thermal_zone_get_zone_by_name(tsens);
+	if (IS_ERR_OR_NULL(thermal_dev) && strchr(tsens, '-')) {
+		/*
+		 * ruan's dtbo names "quiet-therm" while the zone is
+		 * quiet_therm: try the name with underscores.
+		 */
+		char name[THERMAL_NAME_LENGTH];
+
+		strscpy(name, tsens, sizeof(name));
+		strreplace(name, '-', '_');
+		thermal_dev = thermal_zone_get_zone_by_name(name);
+	}
 	if (IS_ERR_OR_NULL(thermal_dev)) {
 		icnss_pr_err("Fail to get thermal zone. ret: %ld",
 			     PTR_ERR(thermal_dev));
