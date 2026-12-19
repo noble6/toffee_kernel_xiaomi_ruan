@@ -600,7 +600,23 @@ static int qmi_sens_device_probe(struct platform_device *pdev)
 		return -EINVAL;
 	}
 
+	/*
+	 * Register the zones now, before the remote service can arrive,
+	 * instead of when it does (the modem's, some 11 s into boot). The
+	 * 5.10 vendor kernels had every zone at boot and the vendor thermal
+	 * daemon starts before the modem is up: it waits for those zones and
+	 * looks them up when it starts. Until the service connects a zone
+	 * reads 0 and keeps its trips, which are sent on connection.
+	 */
 	for (; idx < ts_inst_cnt; idx++) {
+		struct qmi_sensor *qmi_sens;
+
+		list_for_each_entry(qmi_sens, &ts_instances[idx].ts_sensor_list,
+				    ts_node)
+			qmi_register_sensor_device(qmi_sens);
+	}
+
+	for (idx = 0; idx < ts_inst_cnt; idx++) {
 		ts = &ts_instances[idx];
 		if (list_empty(&ts->ts_sensor_list)) {
 			ret = -ENODEV;

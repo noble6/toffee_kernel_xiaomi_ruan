@@ -86,6 +86,14 @@ unlock_and_exit:
 	return 0;
 }
 
+/*
+ * Whether the socd zone acts: its trips pause the big cores and limit the
+ * CDSP and GPU below 10% battery. The 5.10 vendor kernel never bound this
+ * sensor to the zone, so keep it off unless asked for.
+ */
+static bool socd_mitigation;
+module_param(socd_mitigation, bool, 0444);
+
 static int bcl_read_soc(struct thermal_zone_device *tz, int *val)
 {
 	static struct power_supply *batt_psy;
@@ -189,8 +197,12 @@ static int bcl_soc_probe(struct platform_device *pdev)
 		bcl_soc->tz_dev = NULL;
 		goto bcl_soc_probe_exit;
 	}
-	thermal_zone_device_update(bcl_soc->tz_dev, THERMAL_DEVICE_UP);
-	schedule_work(&bcl_soc->soc_eval_work);
+	if (!socd_mitigation) {
+		thermal_zone_device_disable(bcl_soc->tz_dev);
+	} else {
+		thermal_zone_device_update(bcl_soc->tz_dev, THERMAL_DEVICE_UP);
+		schedule_work(&bcl_soc->soc_eval_work);
+	}
 
 	dev_set_drvdata(&pdev->dev, bcl_soc);
 

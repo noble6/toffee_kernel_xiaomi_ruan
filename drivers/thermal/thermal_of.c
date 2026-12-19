@@ -167,6 +167,41 @@ out_of_node_put:
 	return ERR_PTR(ret);
 }
 
+/*
+ * Zones Qualcomm DTs describe without a sensor, for sensors that name no
+ * zone: the 5.10 vendor kernels registered every zone of the DT at boot,
+ * these included (ruan's mi_thermald waits for 64 zones to exist), and
+ * socd only works when bcl-soc drives it.
+ */
+static const struct {
+	const char *compatible;
+	const char *zone;
+} of_thermal_sensorless_zones[] = {
+	{ "qcom,msm-bcl-soc", "socd" },
+};
+
+static struct device_node *of_thermal_sensorless_zone(struct device_node *np,
+						      struct device_node *sensor)
+{
+	struct device_node *child;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(of_thermal_sensorless_zones); i++) {
+		if (!of_device_is_compatible(sensor,
+				of_thermal_sensorless_zones[i].compatible))
+			continue;
+		child = of_get_child_by_name(np, of_thermal_sensorless_zones[i].zone);
+		if (!child)
+			continue;
+		if (of_device_is_available(child) &&
+		    !of_property_present(child, "thermal-sensors"))
+			return child;
+		of_node_put(child);
+	}
+
+	return NULL;
+}
+
 static struct device_node *of_thermal_zone_find(struct device_node *sensor, int id)
 {
 	struct device_node *np, *tz;
@@ -188,10 +223,13 @@ static struct device_node *of_thermal_zone_find(struct device_node *sensor, int 
 
 		count = of_count_phandle_with_args(child, "thermal-sensors",
 						   "#thermal-sensor-cells");
+		/*
+		 * A zone without a sensor (ruan's socd) only lacks itself;
+		 * stopping here would leave every zone after it unregistered.
+		 */
 		if (count <= 0) {
-			pr_err("%pOFn: missing thermal sensor\n", child);
-			tz = ERR_PTR(-EINVAL);
-			goto out;
+			pr_debug("%pOFn: missing thermal sensor\n", child);
+			continue;
 		}
 
 		for (i = 0; i < count; i++) {
@@ -215,7 +253,9 @@ static struct device_node *of_thermal_zone_find(struct device_node *sensor, int 
 			}
 		}
 	}
-	tz = ERR_PTR(-ENODEV);
+	tz = of_thermal_sensorless_zone(np, sensor);
+	if (!tz)
+		tz = ERR_PTR(-ENODEV);
 out:
 	of_node_put(np);
 	return tz;
