@@ -5559,8 +5559,13 @@ static int dsi_display_dfps_calc_front_porch(
  * Turn a dfps mode built from the base timing into a 120 Hz frame with
  * longer lines: VFP as for 120 Hz, HFP stretched to reach the mode's rate.
  */
-/* longest line allowed for those modes, in % of the 120 Hz line (0: any) */
-static unsigned int flex_line_pct;
+/*
+ * Longest line for those modes, in % of the 120 Hz line (0: any). Lines
+ * as long as at 90 Hz work; at 50 Hz with 2.4 times longer lines the
+ * panel errors out within seconds. Slower rates use the 90 Hz line and
+ * front porch lines for the rest, which the panel takes fine.
+ */
+static unsigned int flex_line_pct = 134;
 module_param(flex_line_pct, uint, 0444);
 
 static void dsi_display_ruan_flex_timing(struct dsi_display_mode *mode,
