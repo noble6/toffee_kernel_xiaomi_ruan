@@ -18,4 +18,10 @@ export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-noble6}
 export KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-toffee}
 M="make -C $K O=$O ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc)"
 $M ruan_defconfig
+# AutoFDO: Google's sample profile for android15-6.6, used when the config
+# asks for it (Toffee does)
+AFDO=$K/android/gki/aarch64/afdo/kernel.afdo
+if grep -q '^CONFIG_AUTOFDO_CLANG=y' "$O/.config" && [ -f "$AFDO" ]; then
+  M="$M CLANG_AUTOFDO_PROFILE=$AFDO"
+fi
 $M ${*:-Image dtbs}
