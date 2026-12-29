@@ -30,6 +30,11 @@
 	model = "Qualcomm Technologies, Inc. Parrot SoC";
 	compatible = "qcom,parrot";
 	qcom,board-id = <0 0>;
+
+	/* mi_thermald writes the board temperature it computes here */
+	thermal_message: thermal-message {
+		board-sensor = "VIRTUAL-SENSOR";
+	};
 };
 
 /* ruan's ADSP firmware is larger and lives higher than on the reference board */
