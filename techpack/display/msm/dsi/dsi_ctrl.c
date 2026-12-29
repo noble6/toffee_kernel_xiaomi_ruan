@@ -2632,10 +2632,25 @@ exit:
  *
  * Return: error code.
  */
+/*
+ * ruan: leave the timing double buffer on after a refresh rate change.
+ * Turning it off again right after the MDP vblank can beat the DSI frame
+ * start that latches the new timing, and the new porches then apply part
+ * way through a frame. At 120/60 Hz only the front porch changes, which
+ * doesn't show, but 90/50/48/30 Hz lengthen the lines and the panel shows
+ * a band of noise for a frame. With the buffer kept on, every timing
+ * write takes effect at a frame start (each one ends with a timing flush).
+ */
+static bool keep_timing_db = true;
+module_param(keep_timing_db, bool, 0644);
+
 int dsi_ctrl_timing_db_update(struct dsi_ctrl *dsi_ctrl,
 		bool enable, u32 pf_time_in_us)
 {
 	int rc = 0;
+
+	if (!enable && keep_timing_db)
+		return 0;
 
 	if (!dsi_ctrl) {
 		DSI_CTRL_ERR(dsi_ctrl, "Invalid dsi_ctrl\n");

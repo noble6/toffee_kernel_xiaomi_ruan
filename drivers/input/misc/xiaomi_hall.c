@@ -106,8 +106,9 @@ static int xiaomi_hall_add(struct device *dev, struct device_node *np)
 	if (ret)
 		return ret;
 
-	enable_irq_wake(s->open_irq);
-	enable_irq_wake(s->close_irq);
+	/* The lid has to wake the tablet from suspend */
+	if (enable_irq_wake(s->open_irq) || enable_irq_wake(s->close_irq))
+		dev_err(dev, "%s: can't wake the system on lid events\n", label);
 	dev_info(dev, "%s: type %u code %u\n", label, s->type, s->code);
 	return 0;
 }

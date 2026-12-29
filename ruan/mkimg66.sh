@@ -78,9 +78,18 @@ EOF
 
 # boot: the ROM's generic ramdisk with the 6.6 kernel
 mkdir -p "$T"/b
-(cd "$T"/b && magiskboot unpack "$W"/boot.img >/dev/null 2>&1 \
-	&& cp "$O"/arch/arm64/boot/Image kernel \
-	&& magiskboot repack "$W"/boot.img "$W"/boot$SUFFIX.img >/dev/null 2>&1)
+if command -v magiskboot >/dev/null; then
+	(cd "$T"/b && magiskboot unpack "$W"/boot.img >/dev/null 2>&1 \
+		&& cp "$O"/arch/arm64/boot/Image kernel \
+		&& magiskboot repack "$W"/boot.img "$W"/boot$SUFFIX.img >/dev/null 2>&1)
+else
+	# No magiskboot: repack with the AOSP tools, keeping the size
+	eval "set -- $(unpack_bootimg --boot_img "$W"/boot.img --out "$T"/b \
+		--format mkbootimg)"
+	mkbootimg "$@" --kernel "$O"/arch/arm64/boot/Image \
+		--output "$W"/boot$SUFFIX.img
+	truncate -s "$(stat -c %s "$W"/boot.img)" "$W"/boot$SUFFIX.img
+fi
 
 ls -la "$W"/boot$SUFFIX.img "$W"/vendor_boot$SUFFIX.img
 echo "kernel $(cat "$O"/include/config/kernel.release)"

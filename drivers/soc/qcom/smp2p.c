@@ -393,12 +393,26 @@ static int smp2p_retrigger_irq(struct irq_data *irqd)
 	return 0;
 }
 
+/*
+ * A child can only wake the system through the remote's interrupt, so
+ * pass wake requests on to it. Without this, enable_irq_wake() on a
+ * child fails and the child is disabled across suspend: the ADSP's lid
+ * sensor interrupts were lost whenever the tablet was asleep.
+ */
+static int smp2p_set_irq_wake(struct irq_data *irqd, unsigned int on)
+{
+	struct smp2p_entry *entry = irq_data_get_irq_chip_data(irqd);
+
+	return irq_set_irq_wake(entry->smp2p->irq, on);
+}
+
 static struct irq_chip smp2p_irq_chip = {
 	.name           = "smp2p",
 	.irq_mask       = smp2p_mask_irq,
 	.irq_unmask     = smp2p_unmask_irq,
 	.irq_set_type	= smp2p_set_irq_type,
 	.irq_retrigger	= smp2p_retrigger_irq,
+	.irq_set_wake	= smp2p_set_irq_wake,
 };
 
 static int smp2p_irq_map(struct irq_domain *d,
