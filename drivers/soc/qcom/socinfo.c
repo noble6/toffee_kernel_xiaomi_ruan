@@ -734,7 +734,8 @@ static uint32_t socinfo_get_nsubset_parts_array_offset(void)
 		: 0;
 }
 
-static uint32_t
+/* The parts fused off, one bit each; -EINVAL before socinfo is up or without the table */
+static int
 socinfo_get_subset_parts(void)
 {
 	uint32_t num_parts = socinfo_get_num_subset_parts();
@@ -945,13 +946,19 @@ EXPORT_SYMBOL(socinfo_get_cluster_info);
 bool
 socinfo_get_part_info(enum subset_part_type part)
 {
-	uint32_t partinfo;
+	int partinfo;
 
 	if (part >= NUM_PARTS_MAX) {
 		pr_err("Bad part number\n");
 		return false;
 	}
 
+	/*
+	 * Unknown is not defective. This was held in a u32, so -EINVAL read as
+	 * every part fused off: fastrpc, which asks before socinfo probes,
+	 * reported the CDSP defective, and the interconnect could drop the
+	 * display and camera voters the same way.
+	 */
 	partinfo = socinfo_get_subset_parts();
 	if (partinfo < 0) {
 		pr_err("Failed to get part information\n");
@@ -1188,9 +1195,9 @@ msm_get_subset_parts(struct device *dev,
 		struct device_attribute *attr,
 		char *buf)
 {
-	uint32_t sub_parts = socinfo_get_subset_parts();
+	int sub_parts = socinfo_get_subset_parts();
 
-	return scnprintf(buf, PAGE_SIZE, "%x\n", sub_parts);
+	return scnprintf(buf, PAGE_SIZE, "%x\n", sub_parts < 0 ? 0 : sub_parts);
 }
 ATTR_DEFINE(subset_parts);
 
