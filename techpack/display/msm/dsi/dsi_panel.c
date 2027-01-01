@@ -2176,13 +2176,14 @@ static int dsi_panel_parse_dyn_clk_caps(struct dsi_panel *panel)
 }
 
 /*
- * ruan: the refresh rates offered. Empty (the default) means all of the
- * panel's dfps list; msm_drm.dfps_rates= on the command line changes it.
- * Rates the panel doesn't list are added as extra porch modes, from 24 Hz
- * up to the panel's highest rate.
+ * ruan: the refresh rates offered, 120 and 60 Hz by default. The idle drop
+ * to 30 Hz switched the panel every second or so, each switch a visible
+ * flicker, for little power saved. msm_drm.dfps_rates= on the command line
+ * changes the list; rates the panel doesn't list are added as extra porch
+ * modes, from 24 Hz up to the panel's highest rate.
  */
-static unsigned int dfps_rates[16];
-static int dfps_rates_num;
+static unsigned int dfps_rates[16] = { 120, 60 };
+static int dfps_rates_num = 2;
 module_param_array(dfps_rates, uint, &dfps_rates_num, 0444);
 
 static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
