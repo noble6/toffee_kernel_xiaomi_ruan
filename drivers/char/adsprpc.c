@@ -8146,7 +8146,16 @@ static int __init fastrpc_device_init(void)
 	VERIFY(err, !IS_ERR(me->class));
 	if (err)
 		goto class_create_bail;
-	me->compat = (fops.compat_ioctl == NULL) ? 0 : 1;
+	/*
+	 * compat picks the DSP's map and unmap methods (4 and 5, pages by size)
+	 * over the old ones (2 and 3). 5.10 derived it from .compat_ioctl, set
+	 * with CONFIG_COMPAT, and the DSP firmware rejects the old methods with
+	 * AEE_EBADPARM. The 6.6 port has no compat ioctl, so this went to 0 and
+	 * every user heap grow failed: HME, face detection and NSP models
+	 * couldn't start on the CDSP and the camera HAL crashed. Keep 5.10's
+	 * value.
+	 */
+	me->compat = IS_ENABLED(CONFIG_COMPAT);
 
 	/*
 	 * Create devices and register with sysfs
